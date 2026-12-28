@@ -10,7 +10,7 @@ from typing import Any
 
 from aiohttp import ClientSession, ClientWebSocketResponse, WSMsgType
 
-from .live import LiveConfig, LiveEvent, LiveToolCall, LiveToolResponse
+from .live import LiveConfig, LiveEvent, LiveToolCall, LiveToolResponse, TurnContextRenderer
 from .usage import realtime_usage
 from .utils import resample_16k_to_24k
 
@@ -116,6 +116,7 @@ class OpenAIRealtimeSession:
         self._support_barge_in = support_barge_in
         self._transcribe_output = False
         self._tool_calls_seen: set[str] = set()
+        self._pending_context: TurnContextRenderer | None = None
 
     @property
     def is_open(self) -> bool:
@@ -200,7 +201,27 @@ class OpenAIRealtimeSession:
                 # A late generation must not become the next turn's response.
                 raise OpenAIRealtimeError("Session still active during instruction update")
 
+    def stage_turn_context(self, render: TurnContextRenderer | None) -> None:
+        """Replace any unsent item from a silent or cancelled turn."""
+        self._pending_context = render
+
+    async def _send_turn_context(self) -> None:
+        if (render := self._pending_context) is None:
+            return
+        self._pending_context = None
+        text = await render()
+        await self._send({
+            "type": "conversation.item.create",
+            "item": {
+                "type": "message",
+                "role": "system",
+                "content": [{"type": "input_text", "text": text}],
+            },
+        })
+
     async def send_audio(self, audio: bytes) -> None:
+        if audio:
+            await self._send_turn_context()
         await self._send({
             "type": "input_audio_buffer.append",
             "audio": base64.b64encode(resample_16k_to_24k(audio)).decode("ascii"),
@@ -216,6 +237,7 @@ class OpenAIRealtimeSession:
         await self._send({"type": "response.create"})
 
     async def send_text(self, text: str) -> None:
+        await self._send_turn_context()
         await self._send({
             "type": "conversation.item.create",
             "item": {

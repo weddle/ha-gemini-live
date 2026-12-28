@@ -26,6 +26,22 @@ optional. Enabling it can delay the start of playback in Home Assistant.
 > DeepMind, OpenAI, or the Open Home Foundation.
 
 
+## Optional HA observations for GPT Realtime
+
+This fork's `feature/turn-context` branch builds on the [OpenAI session reuse fix](https://github.com/weddle/ha-gemini-live/commit/d8c97786ce5b10c37349c746e2258b2176a80efd). The integration manifest still identifies the upstream base as 1.0.14. Use this branch's source for the feature. It works on stock **Home Assistant 2026.12.3**.
+
+1. Install the matching [Context Provider branch](https://github.com/weddle/ha-llm-context/tree/feature/turn-context) and this fork's `custom_components/gemini_live`. Keep **Device control** selected under GPT Realtime's **LLM APIs** and add **Context Provider**.
+2. For one satellite, set the provider default to **Native** and assign that HA device to **Rich**. Keep instructions and fixed household facts in **Stable guidance**. Put changing facts in **Lean observations** or **Additional Rich observations**. Review the [template and privacy guidance](https://github.com/weddle/ha-llm-context/tree/feature/turn-context#writing-templates) before sharing states.
+3. Use the matching GPT Realtime entities for STT, conversation and TTS. The same feature works for typed turns through the GPT Realtime conversation entity. For HA's official OpenAI Conversation entity, see the separate [optional Core patch](https://github.com/weddle/ha-llm-context/tree/feature/turn-context/patches).
+
+With an active observation source, session setup carries the stable policy, tools, inventory and guidance. At the first nonempty audio chunk or typed input, the fork reads the selected source under the conversation lock and sends one `conversation.item.create` system message. No extra response or acknowledgment wait is introduced. A new HA follow-up gets a new reading. Tool continuations use the same turn. A turn with no input sends no observations. Earlier items remain in provider history and count toward context use. A failed or empty reading sends a no-current-observations marker.
+
+[The adapter](custom_components/gemini_live/turn_context.py) permits direct answers from supplied values and keeps lookups for missing facts, verification and conditional actions. Commands still require tools. A device may lag after an accepted command. The adapter adjusts the integration's own default and the outgoing copy of a recognized native Device control paragraph and tool description. Unknown or ambiguous policy text is left alone. Review custom instructions that independently require a lookup on every request.
+
+There is no import dependency on Context Provider. Ordinary agents, unselected or unavailable sources, Google Gemini Live and other providers retain their ordinary input path. Continuous server VAD with in-stream interruption is excluded because this path relies on HA turn boundaries. When Device control is selected and the optional provider is removed, available HA tools remain usable. Profiles are a convenience for controlling which facts are shared. They do not authenticate a speaker. Use only trusted values that everyone using this agent may hear.
+
+[Offline tests](tests/test_turn_context.py) exercise ordering, delayed state reads, silent turns, cancellation, profile changes, unavailable sources and tool continuations. The [cross-integration suite](https://github.com/weddle/ha-llm-context/tree/feature/turn-context/tests) runs the actual HA request paths with synthetic devices and a local socket stand-in.
+
 ## How It Works
 
 A normal Assist pipeline has three separate stages:

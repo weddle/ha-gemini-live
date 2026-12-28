@@ -85,6 +85,7 @@ from .stt import (
     _user_visible_api_error,
     _validate_tool_results,
 )
+from .turn_context import prepare_turn
 from .openai import OpenAIRealtimeClient
 from .nova import NovaBedrockClient
 from .qwen import QwenRealtimeClient
@@ -132,6 +133,7 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
     credential_config_key = CONF_API_KEY
     default_transcribe = True
     default_system_instruction = DEFAULT_SYSTEM_INSTRUCTION
+    supports_turn_context = False
     error_response = "Sorry, I could not get a response from the live model."
     supported_language_codes = SUPPORTED_LANGUAGES
     supports_search_grounding = False
@@ -348,6 +350,14 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
             ),
         )
 
+        turn_context = (
+            prepare_turn(
+                llm_api, live_config, config.get(CONF_SYSTEM_INSTRUCTION, "")
+            )
+            if self.supports_turn_context
+            else None
+        )
+
         text_response_parts: list[str] = []
         audio_response_chunk_count = 0
         resampler = None
@@ -377,6 +387,7 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
                 live_config,
                 llm_context=llm_context,
                 api_id=llm_api.api.id if llm_api else None,
+                turn_context=turn_context,
             ) as session:
                 _clear_api_issues(self.hass, self.entry, self.integration_domain)
                 await session.send_text(user_text)
@@ -698,6 +709,7 @@ class GPTRealtimeConversationAgent(LiveModelConversationAgent):
     transcribe_config_key = CONF_TRANSCRIBE_GPT
     default_transcribe = DEFAULT_TRANSCRIBE_GPT
     default_system_instruction = OPENAI_SYSTEM_INSTRUCTION
+    supports_turn_context = True
     error_response = "Sorry, I could not get a response from GPT Realtime."
 
     async def _async_create_client(self, api_key: str) -> OpenAIRealtimeClient:

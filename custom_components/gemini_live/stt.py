@@ -96,6 +96,7 @@ from .const import (
     QWEN_SUPPORTED_LANGUAGES,
     SUPPORTED_LANGUAGES,
 )
+from .turn_context import conversation_agent_id, prepare_turn
 from .openai import OpenAIRealtimeClient
 from .nova import NovaBedrockClient
 from .qwen import QwenRealtimeClient
@@ -604,6 +605,7 @@ class LiveModelSTT(SpeechToTextEntity):
     credential_config_key = CONF_API_KEY
     default_transcribe = True
     default_system_instruction = DEFAULT_SYSTEM_INSTRUCTION
+    supports_turn_context = False
     supported_language_codes = SUPPORTED_LANGUAGES
     supports_search_grounding = False
 
@@ -748,6 +750,10 @@ class LiveModelSTT(SpeechToTextEntity):
             language=metadata.language or "en",
             assistant="conversation",
             device_id=device_id,
+            agent_id=(
+                conversation_agent_id(self.hass, self.entry.entry_id)
+                if self.supports_turn_context else None
+            ),
         )
         if api_ids:
             try:
@@ -841,6 +847,11 @@ class LiveModelSTT(SpeechToTextEntity):
                 if model in MINIMAL_THINKING_MODELS
                 else DEFAULT_THINKING_LEVEL,
             ),
+        )
+
+        turn_context = (
+            prepare_turn(llm_api, live_config, custom_instruction)
+            if self.supports_turn_context else None
         )
 
         _LOGGER.warning(
@@ -941,6 +952,7 @@ class LiveModelSTT(SpeechToTextEntity):
             live_config,
             llm_context=llm_context,
             api_id=llm_api.api.id if llm_api else None,
+            turn_context=turn_context,
         ) as session:
             _clear_api_issues(self.hass, self.entry, self.integration_domain)
             _LOGGER.warning(
@@ -1869,6 +1881,7 @@ class GPTRealtimeSTT(LiveModelSTT):
     transcribe_config_key = CONF_TRANSCRIBE_GPT
     default_transcribe = DEFAULT_TRANSCRIBE_GPT
     default_system_instruction = OPENAI_SYSTEM_INSTRUCTION
+    supports_turn_context = True
 
     async def _async_create_client(self, api_key: str) -> OpenAIRealtimeClient:
         """Create an OpenAI Realtime WebSocket client."""

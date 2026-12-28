@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
+
+TurnContextRenderer = Callable[[], Awaitable[str]]
 
 
 @dataclass(slots=True)
@@ -31,6 +33,7 @@ class LiveConfig:
     thinking_level: str | None = None
     speech_language: str = ""
     use_extended_voices: bool = False
+    turn_context_scope: tuple[str, ...] = ()
 
 
 @dataclass(slots=True)

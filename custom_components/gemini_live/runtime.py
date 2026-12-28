@@ -16,7 +16,7 @@ from weakref import WeakValueDictionary
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.helpers import llm
 
-from .live import LiveClient, LiveConfig, LiveSession
+from .live import LiveClient, LiveConfig, LiveSession, TurnContextRenderer
 from .meter import BudgetExceeded, MeteredTurn, UsageMeter
 from .speech_gate import SpeechProfile
 from .utils import PCMStreamResampler
@@ -348,6 +348,7 @@ class LiveSessionManager:
         *,
         llm_context: llm.LLMContext | None = None,
         api_id: str | None = None,
+        turn_context: TurnContextRenderer | None = None,
     ) -> AsyncIterator[LiveSession]:
         """Yield the conversation's open session, reconnecting when necessary."""
         signature = self._config_signature(config, llm_context, api_id)
@@ -406,7 +407,12 @@ class LiveSessionManager:
             if current_task is not None:
                 self._active_turn_tasks[conversation_id] = current_task
             turn = MeteredTurn(connection.session, self.meter) if self.meter else None
+            stage = getattr(connection.session, "stage_turn_context", None)
             try:
+                # The raw session owns the one-shot item. The meter still checks
+                # the request budget before any observation or input is sent.
+                if stage:
+                    stage(turn_context)
                 yield turn or connection.session
             except BudgetExceeded:
                 self.complete_conversation(conversation_id)
@@ -422,6 +428,8 @@ class LiveSessionManager:
                 await self._async_close(conversation_id, connection)
                 raise
             finally:
+                if stage:
+                    stage(None)
                 if turn:
                     turn.finish()
                 if self._active_turn_tasks.get(conversation_id) is current_task:

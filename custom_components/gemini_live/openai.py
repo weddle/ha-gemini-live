@@ -343,7 +343,9 @@ class OpenAIRealtimeSession:
                 if calls:
                     yield LiveEvent(tool_calls=calls)
                 elif not has_function_calls:
-                    yield LiveEvent(turn_complete=True)
+                    yield LiveEvent(
+                        turn_complete=True, incomplete=status in ("incomplete", "cancelled")
+                    )
 
     async def async_close(self) -> None:
         if not self._ws.closed:

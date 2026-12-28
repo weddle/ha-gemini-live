@@ -1,5 +1,14 @@
 {
   "title": "Gemini Live",
+  "selector": {
+    "gpt_response_mode": {
+      "options": {
+        "fast": "Fast",
+        "adaptive": "Adaptive",
+        "transcript": "Transcript"
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -18,6 +27,7 @@
           "aws_session_token": "AWS session token",
           "aws_region": "AWS region",
           "transcribe_nova": "Transcribe Amazon Nova",
+          "gpt_response_mode": "GPT response mode",
           "api_key": "API key",
           "model": "Live model",
           "voice": "Voice",
@@ -26,7 +36,6 @@
           "system_instruction": "System instruction",
           "detailed_logging": "Enable detailed logging",
           "transcribe_gemini": "Transcribe Gemini",
-          "transcribe_gpt": "Transcribe GPT",
           "encourage_web_search": "Encourage web search",
           "search_grounding": "Google Search grounding",
           "enable_sound_responses": "Sound responses",
@@ -45,6 +54,7 @@
           "aws_session_token": "Supply the session token when using temporary AWS credentials.",
           "aws_region": "Choose a region where the selected Nova Sonic model is available to your AWS account.",
           "transcribe_nova": "Stream the spoken-response transcript from Amazon Nova Sonic into Home Assistant.",
+          "gpt_response_mode": "Fast plays audio without captions. Adaptive starts audio early and adds the final transcript when available. Transcript streams text to Assist and can delay audio. Both caption modes share response text with Home Assistant.",
           "speech_language": "Choose a locale for spoken replies or select Use Gemini's default to clear it.",
           "use_extended_voices": "Load Google's extended preset voices for Gemini Live 1 and Gemini 4 Live. Submit to refresh the voice list for the speech language or region above.",
           "api_key": "Audio, text, Home Assistant tool schemas, and tool results are sent to the selected provider.",
@@ -53,7 +63,6 @@
           "system_instruction": "Optional custom personality and behavior. Home Assistant's Assist tool instructions are appended automatically.",
           "detailed_logging": "Write transcripts, model details, and tool calls to the Home Assistant log. Enable only while troubleshooting.",
           "transcribe_gemini": "Stream Gemini's spoken-response transcript into Home Assistant. Disabling this gives the lowest reply-audio latency.",
-          "transcribe_gpt": "Stream GPT's spoken-response transcript into Home Assistant. Disabling this gives the lowest reply-audio latency.",
           "encourage_web_search": "Tell the model to use an exposed search-like Assist tool for current or explicitly requested online information.",
           "search_grounding": "Allow Gemini to use Google's built-in Search tool for current and verifiable web information. Search queries may incur additional Gemini API charges.",
           "enable_sound_responses": "Allow the model to play short beep cues instead of speaking for simple acknowledgements and action results. Disabled by default.",
@@ -77,6 +86,7 @@
           "aws_session_token": "AWS session token",
           "aws_region": "AWS region",
           "transcribe_nova": "Transcribe Amazon Nova",
+          "gpt_response_mode": "GPT response mode",
           "api_key": "API key",
           "model": "Live model",
           "voice": "Voice",
@@ -85,7 +95,6 @@
           "system_instruction": "System instruction",
           "detailed_logging": "Enable detailed logging",
           "transcribe_gemini": "Transcribe Gemini",
-          "transcribe_gpt": "Transcribe GPT",
           "encourage_web_search": "Encourage web search",
           "search_grounding": "Google Search grounding",
           "enable_sound_responses": "Sound responses",
@@ -104,6 +113,7 @@
           "aws_session_token": "Supply the session token when using temporary AWS credentials.",
           "aws_region": "Choose a region where the selected Nova Sonic model is available to your AWS account.",
           "transcribe_nova": "Stream the spoken-response transcript from Amazon Nova Sonic into Home Assistant.",
+          "gpt_response_mode": "Fast plays audio without captions. Adaptive starts audio early and adds the final transcript when available. Transcript streams text to Assist and can delay audio. Both caption modes share response text with Home Assistant.",
           "speech_language": "Choose a locale for spoken replies or select Use Gemini's default to clear it.",
           "use_extended_voices": "Load Google's extended preset voices for Gemini Live 1 and Gemini 4 Live. Submit to refresh the voice list for the speech language or region above.",
           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",
@@ -168,6 +178,7 @@
           "aws_session_token": "AWS session token",
           "aws_region": "AWS region",
           "transcribe_nova": "Transcribe Amazon Nova",
+          "gpt_response_mode": "GPT response mode",
           "api_key": "API key",
           "model": "Live model",
           "voice": "Voice",
@@ -176,7 +187,6 @@
           "system_instruction": "System instruction",
           "detailed_logging": "Enable detailed logging",
           "transcribe_gemini": "Transcribe Gemini",
-          "transcribe_gpt": "Transcribe GPT",
           "encourage_web_search": "Encourage web search",
           "search_grounding": "Google Search grounding",
           "enable_sound_responses": "Sound responses",
@@ -195,6 +205,7 @@
           "aws_session_token": "Supply the session token when using temporary AWS credentials.",
           "aws_region": "Choose a region where the selected Nova Sonic model is available to your AWS account.",
           "transcribe_nova": "Stream the spoken-response transcript from Amazon Nova Sonic into Home Assistant.",
+          "gpt_response_mode": "Fast plays audio without captions. Adaptive starts audio early and adds the final transcript when available. Transcript streams text to Assist and can delay audio. Both caption modes share response text with Home Assistant.",
           "speech_language": "Choose a locale for spoken replies or select Use Gemini's default to clear it.",
           "use_extended_voices": "Load Google's extended preset voices for Gemini Live 1 and Gemini 4 Live. Submit to refresh the voice list for the speech language or region above.",
           "model": "After a model change, the form may refresh once to show only settings supported by that model. For ElevenLabs Agents, this is the LLM the agent uses; any model ID from the ElevenLabs Agents documentation can be entered.",

@@ -47,6 +47,7 @@ class PipelineTurn:
     assistant_text_stream: TextStream | None = None
     complete_conversation: bool = False
     speech_profile: SpeechProfile | None = None
+    final_caption: asyncio.Future[str] | None = None
 
 
 class AudioStream:
@@ -221,6 +222,8 @@ class _Handoff:
 
     key: PipelineTurn | str | TextStream
     audio: bytes | AudioStream
+    claimed: asyncio.Event | None = None
+    fallback_key: str | None = None
 
 
 class TurnStore:
@@ -290,16 +293,45 @@ class TurnStore:
                 return item.audio
         return None
 
-    def add_streaming_audio(self, text: TextStream, audio: AudioStream) -> None:
+    def add_keyed_audio(self, key: str, audio: AudioStream) -> asyncio.Event:
+        """Notify the conversation only when streaming TTS claims this exact key."""
+        claimed = asyncio.Event()
+        self._add(_Handoff(key, audio, claimed=claimed))
+        return claimed
+
+    def add_streaming_audio(
+        self, text: TextStream, audio: AudioStream, *, fallback_key: str | None = None
+    ) -> None:
         """Store audio waiting for Home Assistant's streaming TTS input."""
-        self._add(_Handoff(text, audio))
+        self._add(_Handoff(text, audio, fallback_key=fallback_key))
 
     def take_streaming_audio(self, initial_text: str) -> AudioStream | None:
-        """Take streaming audio whose transcript matches the TTS input."""
+        """Prefer exact transport keys over the legacy transcript prefix match."""
+        if not initial_text.strip():
+            return None
+        key = initial_text.rstrip(" ")
+        for item in self._pending:
+            if item.claimed is not None:
+                if item.key != key:
+                    continue
+                item.claimed.set()
+            elif item.fallback_key == key and isinstance(item.key, TextStream):
+                # A provider can finish without emitting a transcript. HA
+                # then sends the fallback reference instead of a text prefix.
+                if item.key.text and item.key.text.rstrip(" ") != key:
+                    continue
+            else:
+                continue
+            self._take(item)
+            assert isinstance(item.audio, AudioStream)
+            return item.audio
+
         for item in self._pending:
             if not isinstance(item.key, TextStream):
                 continue
             transcript = item.key.text
+            if transcript.rstrip(" ") == item.fallback_key:
+                continue
             if transcript and (
                 transcript.startswith(initial_text)
                 or initial_text.startswith(transcript)

@@ -38,6 +38,7 @@ from .compat import supports_tts_interruption
 from .gemini import GeminiLiveClient, async_create_gemini_client
 from .live import LiveConfig, LiveTool, LiveToolResponse
 from .const import (
+    ASSIST_STREAM_MIN_CHARS,
     CONF_API_KEY,
     CONF_AWS_SECRET_ACCESS_KEY,
     CONF_AFFECTIVE_DIALOG,
@@ -65,6 +66,8 @@ from .const import (
     DEFAULT_THINKING_LEVEL,
     DEFAULT_TRANSCRIBE_GEMINI,
     DEFAULT_TRANSCRIBE_GPT,
+    GPTResponseMode,
+    gpt_response_mode,
     DEFAULT_ENCOURAGE_WEB_SEARCH,
     DEFAULT_ENABLE_SOUND_RESPONSES,
     DEFAULT_FOLLOW_UP_ONLY_AFTER_QUESTION,
@@ -676,7 +679,8 @@ class LiveModelSTT(SpeechToTextEntity):
         pipeline_context: Context | None = None,
     ) -> SpeechResult:
         """Process audio using the configured live-model client."""
-        turn_id = uuid4().hex[:8]
+        turn_uuid = uuid4().hex
+        turn_id = turn_uuid[:8]
         started_at = time.monotonic()
         entry_data = self.hass.data[self.integration_domain][self.entry.entry_id]
         session_manager = entry_data[self.session_manager_key]
@@ -723,6 +727,8 @@ class LiveModelSTT(SpeechToTextEntity):
             config.get(CONF_ENABLE_SOUND_RESPONSES, DEFAULT_ENABLE_SOUND_RESPONSES)
         )
         only_after_question = follow_up_only_after_question(config)
+        is_gpt = self.transcribe_config_key == CONF_TRANSCRIBE_GPT
+        adaptive = is_gpt and gpt_response_mode(config) == GPTResponseMode.ADAPTIVE
         calibration = None
         gate = None
         sensitivity = config.get(CONF_FOLLOW_UP_SENSITIVITY, DEFAULT_FOLLOW_UP_SENSITIVITY)
@@ -900,7 +906,10 @@ class LiveModelSTT(SpeechToTextEntity):
             lambda: session_manager.cancel_conversation(self.hass, conversation_id),
             pause_before_consumer=not (transcribe_output or only_after_question),
         )
-        response_text_stream = TextStream() if transcribe_output else None
+        # Adaptive captions are published only when the generation completes.
+        # Keep them separate from the early, single-use audio handoff.
+        final_caption = asyncio.get_running_loop().create_future() if adaptive else None
+        response_text_stream = TextStream() if transcribe_output and not adaptive else None
 
         # The placeholder must carry the turn id: Home Assistant caches TTS
         # audio by message, so a bare placeholder would make later turns
@@ -908,13 +917,18 @@ class LiveModelSTT(SpeechToTextEntity):
         # published turn's user_text and the STT transcript so the voice-turn
         # lookup still matches.
         fallback_user_text = f"{self.tts_placeholder} {turn_id}"
+        # Keep STT matching unchanged. A bracketed voice cue hides the whole
+        # audio reference on displays that strip audio tags (including TECHO5).
+        tts_message = (
+            f"[{self.tts_placeholder} {turn_uuid}]" if is_gpt else fallback_user_text
+        )
         # Keep the conversation stage open for tool calls until the answer ends.
         # Without transcription, stream only the existing unique TTS key. Pad
         # it past Assist's 60-character threshold so playback can start now.
         handoff_stream = response_text_stream
         if only_after_question and not transcribe_output:
             handoff_stream = TextStream()
-            handoff_stream.add_chunk(fallback_user_text.ljust(61))
+            handoff_stream.add_chunk(tts_message.ljust(ASSIST_STREAM_MIN_CHARS))
 
         def silent_success() -> SpeechResult:
             """Finish an unrecognized turn without surfacing an STT error.
@@ -1305,12 +1319,6 @@ class LiveModelSTT(SpeechToTextEntity):
                             text_response_parts.append(transcription)
                             if response_text_stream is not None:
                                 response_text_stream.add_chunk(transcription)
-                            _LOGGER.warning(
-                                "[turn=%s] outputTranscription text len=%d text=%r",
-                                turn_id,
-                                len(transcription),
-                                transcription[:200],
-                            )
 
                         if response.input_transcript:
                             transcription = response.input_transcript
@@ -1345,6 +1353,12 @@ class LiveModelSTT(SpeechToTextEntity):
                                 )
                                 continue
                             session_manager.set_turn_complete(conversation_id)
+                            if final_caption is not None and not final_caption.done():
+                                final_caption.set_result(
+                                    ""
+                                    if response.incomplete
+                                    else "".join(text_response_parts).strip()
+                                )
                             if support_barge_in and first_audio.is_set():
                                 # The provider turn is complete, but Home
                                 # Assistant's pipeline run is still open and
@@ -1424,9 +1438,6 @@ class LiveModelSTT(SpeechToTextEntity):
                 user_text = (
                     "".join(input_transcript_parts).strip() or fallback_user_text
                 )
-                # HA persistently caches TTS audio by message. A per-turn message
-                # prevents it from replaying an earlier live-model audio stream.
-                tts_message = f"{self.tts_placeholder} {turn_id}"
                 turn_profile = profile
                 if calibration is not None:
                     turn_profile = calibration.profile(device_id)
@@ -1443,6 +1454,7 @@ class LiveModelSTT(SpeechToTextEntity):
                         assistant_text=tts_message,
                         audio=response_audio_stream,
                         assistant_text_stream=handoff_stream,
+                        final_caption=final_caption,
                         speech_profile=turn_profile,
                     )
                 )
@@ -1604,6 +1616,9 @@ class LiveModelSTT(SpeechToTextEntity):
                     return_exceptions=True,
                 )
                 response_audio_stream.finish()
+                if final_caption is not None and not final_caption.done():
+                    # Cancelled, failed or timed out. Never publish partial speech.
+                    final_caption.set_result("")
                 if handoff_stream is not None:
                     handoff_stream.finish()
                 _LOGGER.warning(
@@ -1655,7 +1670,7 @@ class LiveModelSTT(SpeechToTextEntity):
                 PipelineTurn(
                     conversation_id=conversation_id,
                     user_text=final_text,
-                    assistant_text=(assistant_text or fallback_user_text),
+                    assistant_text=(assistant_text or tts_message),
                     audio=b"",
                     complete_conversation=conversation_complete,
                 )
@@ -1802,8 +1817,10 @@ class LiveModelSTT(SpeechToTextEntity):
         model = config.get(CONF_MODEL)
         voice = config.get(CONF_VOICE)
         custom_instruction = config.get(CONF_SYSTEM_INSTRUCTION, "")
-        user_requested_transcription = bool(
-            config.get(self.transcribe_config_key, self.default_transcribe)
+        user_requested_transcription = (
+            gpt_response_mode(config) != GPTResponseMode.FAST
+            if self.transcribe_config_key == CONF_TRANSCRIBE_GPT
+            else bool(config.get(self.transcribe_config_key, self.default_transcribe))
         )
         support_barge_in = self._effective_support_barge_in()
         if self.supports_search_grounding:

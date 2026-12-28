@@ -38,7 +38,7 @@ from .const import (
     CONF_SYSTEM_INSTRUCTION,
     CONF_THINKING_LEVEL,
     CONF_TRANSCRIBE_GEMINI,
-    CONF_TRANSCRIBE_GPT,
+    CONF_GPT_RESPONSE_MODE,
     CONF_TRANSCRIBE_NOVA,
     CONF_USE_EXTENDED_VOICES,
     CONF_VOICE,
@@ -53,7 +53,8 @@ from .const import (
     DEFAULT_SUPPORT_BARGE_IN,
     DEFAULT_THINKING_LEVEL,
     DEFAULT_TRANSCRIBE_GEMINI,
-    DEFAULT_TRANSCRIBE_GPT,
+    GPTResponseMode,
+    gpt_response_mode,
     DEFAULT_VOICE,
     DOMAIN,
     EXTENDED_VOICES_MODELS,
@@ -317,14 +318,9 @@ def _provider_schema(
         if is_elevenlabs
         else CONF_TRANSCRIBE_QWEN
         if is_qwen
-        else CONF_TRANSCRIBE_GPT
-        if is_openai
         else CONF_TRANSCRIBE_NOVA
         if is_nova
         else CONF_TRANSCRIBE_GEMINI
-    )
-    default_transcribe = (
-        DEFAULT_TRANSCRIBE_GPT if is_openai else DEFAULT_TRANSCRIBE_GEMINI
     )
 
     fields: dict[vol.Marker, Any] = {}
@@ -437,10 +433,6 @@ def _provider_schema(
             default=current.get(CONF_DETAILED_LOGGING, False),
         ): selector.BooleanSelector(),
         vol.Optional(
-            transcribe_key,
-            default=current.get(transcribe_key, default_transcribe),
-        ): selector.BooleanSelector(),
-        vol.Optional(
             CONF_RESPONSE_TIMEOUT,
             default=current.get(CONF_RESPONSE_TIMEOUT, DEFAULT_RESPONSE_TIMEOUT),
         ): selector.NumberSelector(
@@ -465,6 +457,23 @@ def _provider_schema(
             )
         ),
     }
+    if is_openai:
+        fields[
+            vol.Required(CONF_GPT_RESPONSE_MODE, default=gpt_response_mode(current).value)
+        ] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[mode.value for mode in GPTResponseMode],
+                translation_key=CONF_GPT_RESPONSE_MODE,
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
+    else:
+        fields[
+            vol.Optional(
+                transcribe_key,
+                default=current.get(transcribe_key, DEFAULT_TRANSCRIBE_GEMINI),
+            )
+        ] = selector.BooleanSelector()
     if not is_personaplex:
         fields[
             vol.Optional(

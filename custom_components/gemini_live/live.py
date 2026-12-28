@@ -88,6 +88,7 @@ class LiveEvent:
     usage_id: str | None = None
     usage_snapshot: bool = False
     audio_sample_rate: int | None = None
+    incomplete: bool = False  # Terminal generation without a complete caption.
 
 
 class LiveSession(Protocol):

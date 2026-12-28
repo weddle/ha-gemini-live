@@ -4,6 +4,15 @@ All notable changes to Gemini Live for Home Assistant are documented here.
 
 ## Unreleased
 
+### GPT Realtime voice responses
+
+- Choose Fast, Adaptive or Transcript in Model settings. Existing transcription
+  preferences carry over. Adaptive can stream audio before a final caption arrives.
+- Bracket generated GPT reply references so TECHO5 can hide them. Keep genuine
+  speech and the microphone transcript unchanged.
+- Match Adaptive audio by its unique key and preserve playback when no
+  response transcript arrives.
+
 ### Clearer speech at the satellite’s playback rate
 
 Thanks to [@oerlich](https://github.com/oerlich), author of

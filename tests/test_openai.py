@@ -172,7 +172,7 @@ async def test_legacy_cancelled_response_keeps_existing_turn_complete_behaviour(
 
     events = await _collect(session)
 
-    assert events == [LiveEvent(turn_complete=True)]
+    assert events == [LiveEvent(turn_complete=True, incomplete=True)]
 
 
 async def test_legacy_speech_events_are_not_emitted():

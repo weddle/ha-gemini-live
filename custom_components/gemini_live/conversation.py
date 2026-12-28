@@ -314,8 +314,9 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
             _LOGGER.error("Credentials not configured for %s", self.integration_name)
             return None
 
+        llm_context = user_input.as_llm_context(self.integration_domain)
         llm_api, live_tools, system_instruction = await self._async_get_llm_api(
-            user_input.as_llm_context(self.integration_domain)
+            llm_context
         )
         entry_data = self.hass.data[self.integration_domain][self.entry.entry_id]
         session_manager = entry_data[self.session_manager_key]
@@ -374,6 +375,8 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
                 conversation_id,
                 client,
                 live_config,
+                llm_context=llm_context,
+                api_id=llm_api.api.id if llm_api else None,
             ) as session:
                 _clear_api_issues(self.hass, self.entry, self.integration_domain)
                 await session.send_text(user_text)

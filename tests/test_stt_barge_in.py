@@ -751,7 +751,10 @@ async def test_audio_tool_context_preserves_pipeline_provenance(
     async def fake_async_get_api(**kwargs):
         captured_contexts.append(kwargs["llm_context"].context)
         captured_api_ids.append(kwargs["api_id"])
-        return SimpleNamespace(tools=[], api_prompt="", custom_serializer=None)
+        return SimpleNamespace(
+            api=SimpleNamespace(id="assist|memory"),
+            tools=[], api_prompt="", custom_serializer=None,
+        )
 
     monkeypatch.setattr("gemini_live.stt.llm.async_get_api", fake_async_get_api)
 

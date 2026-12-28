@@ -50,10 +50,19 @@ This design avoids sending the request through separate STT, LLM, and TTS cloud
 calls.
 
 Live connections are kept open per Home Assistant conversation ID.
-Follow-up turns in the same conversation reuse the existing Live session, while
-a new conversation receives a separate session. Home Assistant expires inactive
+Follow-up turns can reuse the existing Live session. A change of device, user,
+agent, authorized LLM APIs, tools or fixed settings opens a fresh session.
+Home Assistant expires inactive
 conversation sessions after its configured chat-session timeout, at which point
 the matching Live connection is closed.
+
+For GPT Realtime, changing only the rendered instructions (for example, a
+household snapshot supplied by an LLM API) updates the existing session before
+the next voice or typed turn. Identical instructions need no update. If OpenAI
+rejects the update or fails to confirm it within three seconds, the integration
+reconnects with the new instructions and earlier conversation history may be lost.
+Other providers still reconnect when instructions change. This does not alter
+Home Assistant's tool-use rules.
 
 The shared pipeline talks to a provider-neutral live session contract. Google
 Gemini SDK details live in `gemini.py`, OpenAI WebSocket details in `openai.py`,

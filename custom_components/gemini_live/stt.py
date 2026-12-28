@@ -742,22 +742,17 @@ class LiveModelSTT(SpeechToTextEntity):
                 )
         api_ids = config.get(CONF_LLM_HASS_API, [llm.LLM_API_ASSIST])
 
+        llm_context = llm.LLMContext(
+            platform=self.integration_domain,
+            context=pipeline_context if pipeline_context is not None else Context(),
+            language=metadata.language or "en",
+            assistant="conversation",
+            device_id=device_id,
+        )
         if api_ids:
             try:
                 llm_api = await _async_load_selected_llm_apis(
-                    self.hass,
-                    api_ids,
-                    llm.LLMContext(
-                        platform=self.integration_domain,
-                        context=(
-                            pipeline_context
-                            if pipeline_context is not None
-                            else Context()
-                        ),
-                        language=metadata.language or "en",
-                        assistant="conversation",
-                        device_id=device_id,
-                    ),
+                    self.hass, api_ids, llm_context
                 )
                 ha_tools = llm_api.tools
 
@@ -944,6 +939,8 @@ class LiveModelSTT(SpeechToTextEntity):
             conversation_id,
             client,
             live_config,
+            llm_context=llm_context,
+            api_id=llm_api.api.id if llm_api else None,
         ) as session:
             _clear_api_issues(self.hass, self.entry, self.integration_domain)
             _LOGGER.warning(

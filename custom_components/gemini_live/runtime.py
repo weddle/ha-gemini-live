@@ -14,6 +14,7 @@ from uuid import uuid4
 from weakref import WeakValueDictionary
 
 from homeassistant.core import Context, HomeAssistant
+from homeassistant.helpers import llm
 
 from .live import LiveClient, LiveConfig, LiveSession
 from .meter import BudgetExceeded, MeteredTurn, UsageMeter
@@ -316,6 +317,7 @@ class _LiveConnection:
     context_manager: Any
     session: Any
     config_signature: str
+    instruction_digest: bytes
     turn_complete: bool = False
     follow_up_profile: SpeechProfile | None = None
 
@@ -343,9 +345,13 @@ class LiveSessionManager:
         conversation_id: str,
         client: LiveClient,
         config: LiveConfig,
+        *,
+        llm_context: llm.LLMContext | None = None,
+        api_id: str | None = None,
     ) -> AsyncIterator[LiveSession]:
         """Yield the conversation's open session, reconnecting when necessary."""
-        signature = self._config_signature(config)
+        signature = self._config_signature(config, llm_context, api_id)
+        instruction_digest = hashlib.sha256(config.system_instruction.encode()).digest()
         conversation_lock = self._lock_for(conversation_id)
         async with conversation_lock:
             if self.meter:
@@ -357,12 +363,26 @@ class LiveSessionManager:
                         await self._async_close(conversation_id, old)
                     raise
             connection = self._connections.get(conversation_id)
-            if connection and (
-                connection.config_signature != signature
-                or not self._is_open(connection.session)
-            ):
-                await self._async_close(conversation_id, connection)
-                connection = None
+            if connection:
+                reuse = (
+                    connection.config_signature == signature
+                    and self._is_open(connection.session)
+                )
+                if reuse and connection.instruction_digest != instruction_digest:
+                    # The previous reader has exited. Update before yielding the
+                    # socket to the next turn, under the same conversation lock.
+                    try:
+                        reuse = await self._async_refresh_instructions(
+                            connection.session, config.system_instruction
+                        )
+                    except asyncio.CancelledError:
+                        await self._async_close(conversation_id, connection)
+                        raise
+                    if reuse:
+                        connection.instruction_digest = instruction_digest
+                if not reuse:
+                    await self._async_close(conversation_id, connection)
+                    connection = None
             if connection is None:
                 context_manager = client.connect(config)
                 session = await context_manager.__aenter__()
@@ -370,6 +390,7 @@ class LiveSessionManager:
                     context_manager=context_manager,
                     session=session,
                     config_signature=signature,
+                    instruction_digest=instruction_digest,
                 )
                 self._connections[conversation_id] = connection
                 if self.meter:
@@ -570,10 +591,39 @@ class LiveSessionManager:
         return state_name is None or state_name == "OPEN"
 
     @staticmethod
-    def _config_signature(config: LiveConfig) -> str:
-        """Return a stable signature for settings fixed when a Live session opens."""
+    async def _async_refresh_instructions(session: LiveSession, instructions: str) -> bool:
+        """Only providers supporting in-place updates can reuse a changed prompt."""
+        update = getattr(session, "async_update_instructions", None)
+        if update is None:
+            return False
+        try:
+            await update(instructions)
+        except Exception:  # noqa: BLE001
+            # Provider errors may echo private instructions. Never log their text.
+            _LOGGER.warning("Live instruction update failed, reopening the session")
+            return False
+        return True
+
+    @staticmethod
+    def _config_signature(
+        config: LiveConfig,
+        llm_context: llm.LLMContext | None = None,
+        api_id: str | None = None,
+    ) -> str:
+        """Match fixed settings and HA caller scope independently of prompt text."""
+        settings = asdict(config)
+        del settings["system_instruction"]
+        # A manager belongs to one config entry. Never carry provider history
+        # across devices, users, agents or a different set of authorized APIs.
+        context = llm_context.context if llm_context else None
+        settings["caller"] = (
+            llm_context.device_id if llm_context else None,
+            context.user_id if context else None,
+            getattr(llm_context, "agent_id", None),
+            api_id,
+        )
         payload = json.dumps(
-            asdict(config),
+            settings,
             sort_keys=True,
             separators=(",", ":"),
             default=str,

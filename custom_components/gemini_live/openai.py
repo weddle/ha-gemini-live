@@ -16,6 +16,7 @@ from .utils import resample_16k_to_24k
 
 _REALTIME_URL = "wss://api.openai.com/v1/realtime"
 _TRANSCRIPTION_MODEL = "gpt-live-transcribe"
+_INSTRUCTION_UPDATE_TIMEOUT = 3.0
 _TOP_LEVEL_SCHEMA_COMBINATORS = ("oneOf", "anyOf", "allOf")
 
 
@@ -168,12 +169,36 @@ class OpenAIRealtimeSession:
                 "tool_choice": "auto",
             },
         })
+        await self._wait_for_session_update()
+
+    async def async_update_instructions(self, instructions: str) -> None:
+        """Replace only instructions between turns, preserving Realtime history."""
+        async with asyncio.timeout(_INSTRUCTION_UPDATE_TIMEOUT):
+            await self._send({
+                "type": "session.update",
+                "session": {"type": "realtime", "instructions": instructions},
+            })
+            await self._wait_for_session_update(instructions)
+
+    async def _wait_for_session_update(self, expected: str | None = None) -> None:
+        """Wait under the caller's timeout, allowing unrelated status events."""
         while True:
             event = await self._receive_event()
-            if event.get("type") == "session.updated":
-                return
-            if event.get("type") == "error":
+            kind = event.get("type", "")
+            if kind == "error":
                 raise _error_from_event(event)
+            if kind == "session.updated":
+                # OpenAI echoes the effective session, not the client event ID.
+                if expected is not None and (
+                    event.get("session", {}).get("instructions") != expected
+                ):
+                    raise OpenAIRealtimeError("Instruction update was not confirmed")
+                return
+            if expected is not None and (
+                kind.startswith("response.") or kind == "input_audio_buffer.speech_started"
+            ):
+                # A late generation must not become the next turn's response.
+                raise OpenAIRealtimeError("Session still active during instruction update")
 
     async def send_audio(self, audio: bytes) -> None:
         await self._send({

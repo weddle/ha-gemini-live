@@ -1,5 +1,9 @@
 """Constants for the Gemini Live integration."""
 
+from collections.abc import Mapping
+from enum import StrEnum
+from typing import Any
+
 DOMAIN = "gemini_live"
 
 CONF_API_KEY = "api_key"
@@ -12,6 +16,7 @@ CONF_SYSTEM_INSTRUCTION = "system_instruction"
 CONF_DETAILED_LOGGING = "detailed_logging"
 CONF_TRANSCRIBE_GEMINI = "transcribe_gemini"
 CONF_TRANSCRIBE_GPT = "transcribe_gpt"
+CONF_GPT_RESPONSE_MODE = "gpt_response_mode"
 CONF_ENCOURAGE_WEB_SEARCH = "encourage_web_search"
 CONF_SEARCH_GROUNDING = "search_grounding"
 CONF_ENABLE_SOUND_RESPONSES = "enable_sound_responses"
@@ -126,6 +131,30 @@ def qwen_supports_tools(model: str | None) -> bool:
 
 
 GEMINI_LIVE_TTS_PLACEHOLDER = "-- gemini live --"
+# HA 2026.12 starts streaming above STREAM_RESPONSE_CHARS (60).
+ASSIST_STREAM_MIN_CHARS = 61
+
+
+class GPTResponseMode(StrEnum):
+    """How to deliver GPT Realtime voice responses to Assist."""
+
+    FAST = "fast"
+    ADAPTIVE = "adaptive"
+    TRANSCRIPT = "transcript"
+
+
+def gpt_response_mode(config: Mapping[str, Any]) -> GPTResponseMode:
+    """Preserve existing transcription preferences until the user selects a mode."""
+    if CONF_GPT_RESPONSE_MODE in config:
+        try:
+            return GPTResponseMode(config[CONF_GPT_RESPONSE_MODE])
+        except ValueError:
+            return GPTResponseMode.FAST
+    if config.get(CONF_TRANSCRIBE_GPT, DEFAULT_TRANSCRIBE_GPT):
+        return GPTResponseMode.TRANSCRIPT
+    return GPTResponseMode.FAST
+
+
 DEFAULT_SYSTEM_INSTRUCTION = (
     "You are a helpful, concise voice assistant for the user's smart home, powered by Home Assistant. "
     "Use the available tools to control devices, check states, run scripts, and query sensors. "

@@ -937,8 +937,11 @@ async def test_placeholder_transcript_carries_unique_turn_id(
 
     turn = turn_store.take_voice_turn("conversation-1", result.text)
     assert turn is not None
-    assert turn.assistant_text.startswith(GEMINI_LIVE_TTS_PLACEHOLDER)
-    assert turn.assistant_text != GEMINI_LIVE_TTS_PLACEHOLDER
+    if entity_class is GPTRealtimeSTT:
+        assert turn.assistant_text.startswith(f"[{GEMINI_LIVE_TTS_PLACEHOLDER} ")
+        assert turn.assistant_text.endswith("]")
+    else:
+        assert turn.assistant_text == result.text
 
 
 @pytest.mark.parametrize("entity_class", ENTITY_CLASSES)

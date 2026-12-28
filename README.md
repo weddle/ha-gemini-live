@@ -344,6 +344,50 @@ it starts sending audio to the satellite.
 **Good News** - this PR is now in the latest version of Home Assistant.  Just make sure you
 upgrade to the latest version.
 
+## GPT Realtime voice responses
+
+Use the STT, conversation and TTS entities from the **same GPT Realtime entry**.
+Open the entry’s **Configure → Model settings → GPT response mode**. The selection
+applies to every satellite using that entry. Typed requests and other providers
+keep their settings. No HA Core patch or additional transcription service is needed.
+
+| Mode | Playback and captions |
+| --- | --- |
+| **Fast** (default) | Plays native audio without requesting a response caption. TECHO5 hides the bracketed audio reference and keeps the question visible. |
+| **Adaptive** | Offers audio to Assist as soon as the voice turn is ready. On streaming pipelines, the completed spoken transcript becomes the final answer when available. |
+| **Transcript** | Keeps the existing text streaming behavior. Assist can wait for enough text or the end of a short answer before starting audio. |
+
+Existing **Transcribe GPT** settings map to **Fast** when off and **Transcript**
+when on. Select **Adaptive** explicitly to try it. Both caption modes expose the
+response text to HA, including history and events. Detailed logs may contain
+sensitive speech. Leave them off during normal use.
+
+For TECHO5 v1.6.88, **Reply delivery → Early** on the active wake-word slot lets
+the device start fetching the URL while the model is speaking. **Whole file**
+(the firmware default) and **Streamed** wait for the final URL. With those
+settings, Adaptive can delay audible playback until the answer is complete.
+Fast is the simplest way to hide the unwanted reply text without enabling captions.
+
+### How Adaptive works
+
+The integration sends a temporary, bracketed, per-turn audio reference in an
+Assist progress delta. It uses the existing Core 2026.12 streaming threshold
+of more than 60 characters. The matching TTS entity claims that exact reference
+once. The conversation can then return the final caption to the satellite and
+chat history without starting a second playback. Captions arrive at the end of
+generation and may lag audible speech.
+
+If the transcript is missing or incomplete, or TTS has not claimed the audio
+within 100 ms after the caption is ready, the final response keeps the original
+reference so Assist can still retrieve the audio. TECHO5 strips it as a voice
+cue. Other clients and HA traces can show the reference in progress or fallback
+text. This only changes the reply. A missing microphone transcript can still
+produce the original STT placeholder.
+
+The [offline tests](tests/test_gpt_response_modes.py) use synthetic speech events
+with HA Core 2026.12.3’s Assist processor, chat log and TTS cache. Recheck these
+tests after Core upgrades, especially changes to progress deltas or TTS streaming.
+
 ## Configure The Integration
 
 1. In Home Assistant, open **Settings > Devices & services**.
@@ -371,7 +415,8 @@ upgrade to the latest version.
 | Sound responses | Enables the optional `play_sound` tool for short beep responses instead of speech. Disabled by default. |
 | Listen for a follow-up only when the model needs more info | Available for Gemini, OpenAI, QwenCloud, and ElevenLabs Agents. When enabled, the satellite returns to wake-word mode after each reply unless the model calls `keep_listening` to request an answer. Disabled by default, preserving the current follow-up behaviour. |
 | Follow-up sensitivity | Experimental adaptive silence detection. Choose **High** for quieter replies, **Normal** as a starting point, **Low** to reject more background noise, or **Off** (default) to disable filtering. |
-| Transcribe Gemini / GPT | Streams the model's spoken-response transcript into Home Assistant while native audio is still arriving. Disabled by default for the lowest playback latency. |
+| GPT response mode | Choose [Fast, Adaptive or Transcript](#gpt-realtime-voice-responses) for GPT Realtime voice replies. |
+| Transcribe Gemini | Streams the model's spoken-response transcript into Home Assistant while native audio is still arriving. Disabled by default for the lowest playback latency. |
 | Google Search grounding | Gemini only. Gives the Live model access to Google's built-in Search tool for current or verifiable web information. Optional and disabled by default. Search use may add Gemini API charges. |
 | Thinking level | Gemini Live 1 and Gemini 4 Live offer **Minimal** (the fast default), **Low**, **Medium**, and **High**. For Gemini 3.8, select **Gemini 3.8 Live Extended Thinking** to use **Low** (default), **Medium**, or **High**. Higher levels may increase latency and cost. |
 | Encourage web search | OpenAI only. Encourages the model to use an exposed search-like Assist tool. This is a prompt hint, not Gemini Search grounding. Disabled by default. |

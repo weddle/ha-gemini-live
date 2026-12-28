@@ -1,5 +1,14 @@
 {
   "title": "Gemini Live",
+  "selector": {
+    "gpt_response_mode": {
+      "options": {
+        "fast": "快速",
+        "adaptive": "自适应",
+        "transcript": "转录"
+      }
+    }
+  },
   "config": {
     "step": {
       "user": {
@@ -18,6 +27,7 @@
           "aws_session_token": "AWS 会话令牌",
           "aws_region": "AWS 区域",
           "transcribe_nova": "转录 Amazon Nova",
+          "gpt_response_mode": "GPT 回复模式",
           "api_key": "API 密钥",
           "model": "实时模型",
           "voice": "音色",
@@ -26,7 +36,6 @@
           "system_instruction": "系统提示词",
           "detailed_logging": "启用详细日志",
           "transcribe_gemini": "转录 Gemini",
-          "transcribe_gpt": "转录 GPT",
           "encourage_web_search": "鼓励联网搜索",
           "search_grounding": "Google 搜索接地",
           "enable_sound_responses": "提示音回复",
@@ -44,6 +53,7 @@
           "aws_session_token": "使用临时 AWS 凭据时请提供会话令牌。",
           "aws_region": "请选择您的 AWS 账户可访问所选 Nova Sonic 模型的区域。",
           "transcribe_nova": "将 Amazon Nova Sonic 的语音回复转录流式传入 Home Assistant。",
+          "gpt_response_mode": "快速模式仅播放音频。自适应模式提前播放音频，并在可用时显示最终转录。转录模式将文本流式传输到 Assist，可能延迟音频播放。两种字幕模式都会将回复文本提供给 Home Assistant。",
           "speech_language": "为语音回复选择语言或地区，或选择“使用 Gemini 默认值”来清除。",
           "use_extended_voices": "为 Gemini Live 1 和 Gemini 4 Live 加载 Google 的扩展预置音色。提交后会按上面的语音语言或地区刷新音色列表。",
           "api_key": "音频、文字、Home Assistant 工具架构和工具结果都会发送到所选的提供方。",
@@ -52,7 +62,6 @@
           "system_instruction": "可选的自定义性格与行为。Home Assistant 的 Assist 工具说明会自动附加在后面。",
           "detailed_logging": "将对话转录、模型详情和工具调用写入 Home Assistant 日志。仅在排查问题时启用。",
           "transcribe_gemini": "将 Gemini 的语音回复转录流式传入 Home Assistant。关闭此项可获得最低的回复音频延迟。",
-          "transcribe_gpt": "将 GPT 的语音回复转录流式传入 Home Assistant。关闭此项可获得最低的回复音频延迟。",
           "encourage_web_search": "让模型在需要最新或明确要求联网的信息时，使用已暴露的搜索类 Assist 工具。",
           "search_grounding": "允许 Gemini 使用 Google 内置的搜索工具获取最新、可核实的网络信息。搜索查询可能产生额外的 Gemini API 费用。",
           "enable_sound_responses": "对于简单的确认和操作结果，允许模型播放简短的提示音而不是语音。默认关闭。",
@@ -75,6 +84,7 @@
           "aws_session_token": "AWS 会话令牌",
           "aws_region": "AWS 区域",
           "transcribe_nova": "转录 Amazon Nova",
+          "gpt_response_mode": "GPT 回复模式",
           "api_key": "API 密钥",
           "model": "实时模型",
           "voice": "音色",
@@ -83,7 +93,6 @@
           "system_instruction": "系统提示词",
           "detailed_logging": "启用详细日志",
           "transcribe_gemini": "转录 Gemini",
-          "transcribe_gpt": "转录 GPT",
           "encourage_web_search": "鼓励联网搜索",
           "search_grounding": "Google 搜索接地",
           "enable_sound_responses": "提示音回复",
@@ -101,6 +110,7 @@
           "aws_session_token": "使用临时 AWS 凭据时请提供会话令牌。",
           "aws_region": "请选择您的 AWS 账户可访问所选 Nova Sonic 模型的区域。",
           "transcribe_nova": "将 Amazon Nova Sonic 的语音回复转录流式传入 Home Assistant。",
+          "gpt_response_mode": "快速模式仅播放音频。自适应模式提前播放音频，并在可用时显示最终转录。转录模式将文本流式传输到 Assist，可能延迟音频播放。两种字幕模式都会将回复文本提供给 Home Assistant。",
           "speech_language": "为语音回复选择语言或地区，或选择“使用 Gemini 默认值”来清除。",
           "use_extended_voices": "为 Gemini Live 1 和 Gemini 4 Live 加载 Google 的扩展预置音色。提交后会按上面的语音语言或地区刷新音色列表。",
           "model": "更换模型后，表单可能会刷新一次，只显示该模型支持的设置。对于 ElevenLabs Agents，这是代理使用的 LLM，可输入 ElevenLabs Agents 文档中的任意模型 ID。",
@@ -164,6 +174,7 @@
           "aws_session_token": "AWS 会话令牌",
           "aws_region": "AWS 区域",
           "transcribe_nova": "转录 Amazon Nova",
+          "gpt_response_mode": "GPT 回复模式",
           "api_key": "API 密钥",
           "model": "实时模型",
           "voice": "音色",
@@ -172,7 +183,6 @@
           "system_instruction": "系统提示词",
           "detailed_logging": "启用详细日志",
           "transcribe_gemini": "转录 Gemini",
-          "transcribe_gpt": "转录 GPT",
           "encourage_web_search": "鼓励联网搜索",
           "search_grounding": "Google 搜索接地",
           "enable_sound_responses": "提示音回复",
@@ -190,6 +200,7 @@
           "aws_session_token": "使用临时 AWS 凭据时请提供会话令牌。",
           "aws_region": "请选择您的 AWS 账户可访问所选 Nova Sonic 模型的区域。",
           "transcribe_nova": "将 Amazon Nova Sonic 的语音回复转录流式传入 Home Assistant。",
+          "gpt_response_mode": "快速模式仅播放音频。自适应模式提前播放音频，并在可用时显示最终转录。转录模式将文本流式传输到 Assist，可能延迟音频播放。两种字幕模式都会将回复文本提供给 Home Assistant。",
           "speech_language": "为语音回复选择语言或地区，或选择“使用 Gemini 默认值”来清除。",
           "use_extended_voices": "为 Gemini Live 1 和 Gemini 4 Live 加载 Google 的扩展预置音色。提交后会按上面的语音语言或地区刷新音色列表。",
           "model": "更换模型后，表单可能会刷新一次，只显示该模型支持的设置。对于 ElevenLabs Agents，这是代理使用的 LLM，可输入 ElevenLabs Agents 文档中的任意模型 ID。",

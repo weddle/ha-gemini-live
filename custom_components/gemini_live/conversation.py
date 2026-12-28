@@ -19,6 +19,7 @@ from .gemini import GeminiLiveClient, async_create_gemini_client
 from .live import LiveConfig, LiveTool, LiveToolResponse
 from .meter import BudgetExceeded
 from .const import (
+    ASSIST_STREAM_MIN_CHARS,
     CONF_API_KEY,
     CONF_AWS_SECRET_ACCESS_KEY,
     CONF_AFFECTIVE_DIALOG,
@@ -90,11 +91,52 @@ from .nova import NovaBedrockClient
 from .qwen import QwenRealtimeClient
 from .elevenlabs import ElevenLabsAgentsClient
 from .device import entry_device_info
-from .runtime import AudioStream, new_conversation_id
+from .runtime import AudioStream, TurnStore, new_conversation_id
 from .sounds import PLAY_SOUND_TOOL_NAME, async_sound_response
 from .utils import PCMStreamResampler, pcm_to_wav
 
 _LOGGER = logging.getLogger(__name__)
+
+
+async def _adaptive_speech(
+    chat_log: conversation.ChatLog,
+    turns: TurnStore,
+    key: str,
+    audio: AudioStream,
+    caption: asyncio.Future[str],
+) -> str:
+    """Start native audio first, then use the caption only on a confirmed handoff."""
+    claimed = turns.add_keyed_audio(key, audio)
+    try:
+        listener = getattr(chat_log, "delta_listener", None)
+        if listener is not None:
+            # Send a transient progress delta to Assist without committing the
+            # transport key as assistant content. Core 2026.12 streams after >60
+            # characters. A changed threshold simply leaves the key unclaimed.
+            listener(
+                chat_log,
+                {"role": "assistant", "content": key.ljust(ASSIST_STREAM_MIN_CHARS)},
+            )
+
+        text = await caption
+        if text and listener is not None:
+            # A short response may already be complete before HA has scheduled
+            # its TTS task. Never hold up first audio waiting for this signal.
+            try:
+                async with asyncio.timeout(0.1):
+                    await claimed.wait()
+            except TimeoutError:
+                pass
+            else:
+                return text
+    except (asyncio.CancelledError, Exception):
+        # Do not leave an unclaimed stream available after this run aborts.
+        if turns.take_audio(key) is audio:
+            audio.finish()
+        raise
+    # If no early consumer attached, Core needs the original key for TTS.
+    # An empty final response would skip the TTS stage altogether.
+    return key
 
 
 async def async_setup_entry(
@@ -598,6 +640,7 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
                 turn_store.add_streaming_audio(
                     voice_turn.assistant_text_stream,
                     voice_turn.audio,
+                    fallback_key=fallback_assistant_text,
                 )
 
                 async def transcript_deltas():
@@ -618,15 +661,18 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
                 assistant_text = (
                     voice_turn.assistant_text_stream.text or fallback_assistant_text
                 )
+            elif voice_turn.final_caption is not None:
+                assert isinstance(voice_turn.audio, AudioStream)
+                assistant_text = await _adaptive_speech(
+                    chat_log,
+                    turn_store,
+                    fallback_assistant_text,
+                    voice_turn.audio,
+                    voice_turn.final_caption,
+                )
             else:
                 assistant_text = fallback_assistant_text
                 turn_store.add_audio(assistant_text, voice_turn.audio)
-                chat_log.async_add_assistant_content_without_tools(
-                    conversation.AssistantContent(
-                        agent_id=self.entity_id,
-                        content=assistant_text,
-                    )
-                )
         else:
             session_manager.reset_conversation(conversation_id)
             user_transcript = input_text
@@ -638,6 +684,8 @@ class LiveModelConversationAgent(conversation.ConversationEntity):
                 )
                 or self.error_response
             )
+
+        if not voice_turn or voice_turn.assistant_text_stream is None:
             chat_log.async_add_assistant_content_without_tools(
                 conversation.AssistantContent(
                     agent_id=self.entity_id,

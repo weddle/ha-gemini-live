@@ -10,7 +10,15 @@ from typing import Any
 
 from aiohttp import ClientSession, ClientWebSocketResponse, WSMsgType
 
-from .live import LiveConfig, LiveEvent, LiveToolCall, LiveToolResponse, TurnContextRenderer
+from .live import (
+    LiveConfig,
+    LiveEvent,
+    LiveToolCall,
+    LiveToolResponse,
+    TurnContextRenderer,
+    TurnSnapshot,
+)
+from .observations import ObservationHistory
 from .usage import realtime_usage
 from .utils import resample_16k_to_24k
 
@@ -117,6 +125,7 @@ class OpenAIRealtimeSession:
         self._transcribe_output = False
         self._tool_calls_seen: set[str] = set()
         self._pending_context: TurnContextRenderer | None = None
+        self._observations = ObservationHistory()
 
     @property
     def is_open(self) -> bool:
@@ -210,6 +219,13 @@ class OpenAIRealtimeSession:
             return
         self._pending_context = None
         text = await render()
+        if isinstance(text, TurnSnapshot):
+            await self._send({
+                "type": "conversation.item.create",
+                "item": self._observations.prepare(text),
+            })
+            return
+        self._observations.reset()
         await self._send({
             "type": "conversation.item.create",
             "item": {
@@ -249,6 +265,8 @@ class OpenAIRealtimeSession:
         await self._send({"type": "response.create"})
 
     async def send_tool_responses(self, responses: list[LiveToolResponse]) -> None:
+        # A tool may have changed HA. Refresh at the next user input only.
+        self._observations.reset()
         for result in responses:
             await self._send({
                 "type": "conversation.item.create",
@@ -337,7 +355,9 @@ class OpenAIRealtimeSession:
     async def _receive_event(self) -> dict[str, Any]:
         message = await self._ws.receive()
         if message.type == WSMsgType.TEXT:
-            return json.loads(message.data)
+            event = json.loads(message.data)
+            self._observations.observe(event)
+            return event
         if message.type in {WSMsgType.CLOSE, WSMsgType.CLOSED, WSMsgType.CLOSING}:
             raise OpenAIRealtimeError("OpenAI Realtime connection closed")
         if message.type == WSMsgType.ERROR:

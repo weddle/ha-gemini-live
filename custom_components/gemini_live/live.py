@@ -6,7 +6,16 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-TurnContextRenderer = Callable[[], Awaitable[str]]
+
+@dataclass(slots=True)
+class TurnSnapshot:
+    """Complete structured data for one session-local delivery decision."""
+
+    mode: str
+    fields: dict[str, Any]
+
+
+TurnContextRenderer = Callable[[], Awaitable[str | TurnSnapshot]]
 
 
 @dataclass(slots=True)

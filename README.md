@@ -42,6 +42,10 @@ There is no import dependency on Context Provider. Ordinary agents, unselected o
 
 [Offline tests](tests/test_turn_context.py) exercise ordering, delayed state reads, silent turns, cancellation, profile changes, unavailable sources and tool continuations. The [cross-integration suite](https://github.com/weddle/ha-llm-context/tree/feature/turn-context/tests) runs the actual HA request paths with synthetic devices and a local socket stand-in.
 
+### Incremental and Hybrid delivery
+
+The matching [Context Provider configuration](https://github.com/weddle/ha-llm-context/tree/feature/turn-context#gpt-realtime-delivery-modes) can request structured delivery. Full is the default. Incremental and Hybrid require complete flat JSON observation templates. The [session history](custom_components/gemini_live/observations.py) sends a full first reading and then changed fields, supplied time and explicit removals. Hybrid sends a full refresh every five turns. A missing item acknowledgment, observed history loss or a tool result triggers a full refresh on the next input. No extra response or acknowledgment wait is added. Unreported history eviction remains possible. Compare against Full for small templates.
+
 ## How It Works
 
 A normal Assist pipeline has three separate stages:
